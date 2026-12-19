@@ -1,0 +1,42 @@
+{
+  "name": "xtp",
+  "productName": "XTP",
+  "version": "0.1.0",
+  "description": "Open-source FTP client for the original Xbox",
+  "main": "src/main.js",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/unit.test.js test/saves.test.js",
+    "test:ui": "electron test/ui-smoke.js",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "org.xtp.client",
+    "productName": "XTP",
+    "files": [
+      "src/**",
+      "ui/**",
+      "LICENSE",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "XTP.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "yauzl": "^3.4.0"
+  }
+}

@@ -1,0 +1,31 @@
+# XTP
+
+An open-source FTP client for the original Xbox, for Windows.
+
+- **Finds consoles for you.** Scans your local networks at startup and recognises an Xbox by its FTP greeting or network adapter. It only reads the greeting and never tries a password.
+- **Two-pane file manager.** Drag and drop between PC and Xbox, with a transfer queue, retry, size checks and a full log.
+- **Sends your own game dumps.** Pick an `.iso`, an `.xiso` or an extracted folder. Files are streamed straight out of the disc image, so nothing is unpacked on the PC. XTP looks for games folders on every drive of the connected console and lets you choose where each game goes.
+- **Save manager.** Shows the saves in `E:\UDATA` with their own names and pictures, beside a saves folder on the PC (`Documents\XTP Saves`). Drag saves either way, or drop in save folders and zips. Changes made by other programs are picked up automatically: at once on the PC, within about 15 seconds on the Xbox.
+- **Homebrew store built in.** Browse the [Xbox Homebrew Store](https://github.com/Team-Resurgent/XboxHomebrewStoreApp) catalogue and install to the console in one step.
+- **Knows the Xbox drive format.** Names are fitted to FATX rules (42 characters, restricted symbols) and files of 4 GB or more are refused up front.
+
+## Run from source
+
+Needs Node.js 22 or later.
+
+    npm install
+    npm start
+
+Other commands: `npm test` (engine tests; set `OFFLINE=1` to skip the live store test), `npm run test:ui` (drives the real window), `npm run dist` (builds `dist/XTP.exe`).
+
+No console to hand? `node test/mock-xbox.js 2121` starts a stand-in, then connect to `127.0.0.1` port `2121` with user and password `xbox`.
+
+## On the Xbox
+
+Use a dashboard with FTP turned on. The usual login is `xbox` / `xbox`. Original Xbox FTP is not encrypted, so use it on your home network only. Saved passwords are encrypted with your Windows account.
+
+Some games lock saves to one console. XTP can back those up and restore them to the same Xbox, but they may not load on another.
+
+## Credits and licence
+
+GPL-3.0-or-later, see `LICENSE`. XTP follows the workflow of [FileZilla](https://filezilla-project.org/), but is a separate program and contains no FileZilla code. The store service and its catalogue belong to Team Resurgent and the homebrew authors. XTP is not affiliated with Microsoft, FileZilla or Team Resurgent.

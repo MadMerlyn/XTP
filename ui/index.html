@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://api.xboxhomebrew.store; base-uri 'none'; form-action 'none'">
+<title>XTP</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img class="mark" src="icon.png" alt=""><b class="word">XTP</b>
+  <form id="connect">
+    <label>Address <input id="host" placeholder="192.168.1.50" spellcheck="false" autocomplete="off"></label>
+    <label>User <input id="user" value="xbox" spellcheck="false" autocomplete="off"></label>
+    <label>Password <input id="pass" type="password" value="xbox" autocomplete="off"></label>
+    <label>Port <input id="port" value="21" inputmode="numeric"></label>
+    <label class="check"><input id="remember" type="checkbox" checked> Remember</label>
+    <button id="go" class="primary">Connect</button>
+  </form>
+  <span id="status" role="status">Not connected</span>
+</header>
+
+<aside>
+  <div class="head"><h2>Consoles</h2><button id="rescan">Scan</button></div>
+  <progress id="scanbar" max="1" value="0" hidden></progress>
+  <ul id="consoles"></ul>
+  <p id="scanmsg" class="hint"></p>
+  <button id="sendgame" class="wide">Send game to Xbox</button>
+  <p class="hint">Use your own disc dumps: an .iso, an .xiso or an extracted folder.</p>
+</aside>
+
+<main>
+  <nav role="tablist">
+    <button role="tab" id="tab-files" aria-selected="true" aria-controls="files">Files</button>
+    <button role="tab" id="tab-saves" aria-selected="false" aria-controls="saves">Saves</button>
+    <button role="tab" id="tab-store" aria-selected="false" aria-controls="store">Homebrew store</button>
+  </nav>
+
+  <section id="files" role="tabpanel" aria-labelledby="tab-files">
+    <div class="pane" id="local"></div>
+    <div class="pane" id="remote"></div>
+  </section>
+
+  <section id="saves" role="tabpanel" aria-labelledby="tab-saves" hidden>
+    <div class="pane" id="saves-xbox"></div>
+    <div class="pane" id="saves-pc"></div>
+    <p class="hint note">Drag saves across to copy them, or drop save folders and zips from Explorer.</p>
+  </section>
+
+  <section id="store" role="tabpanel" aria-labelledby="tab-store" hidden>
+    <div class="bar">
+      <input id="search" type="search" placeholder="Search apps and authors" aria-label="Search the store">
+      <div id="cats"></div>
+      <button id="refresh">Refresh</button>
+    </div>
+    <div id="grid"></div>
+    <div id="detail" hidden></div>
+  </section>
+</main>
+
+<footer>
+  <nav role="tablist">
+    <button role="tab" id="tab-queue" aria-selected="true" aria-controls="queue">Transfers</button>
+    <button role="tab" id="tab-log" aria-selected="false" aria-controls="log">Log</button>
+    <span id="summary"></span>
+    <button id="clear">Clear finished</button>
+  </nav>
+  <div id="queue" role="tabpanel" aria-labelledby="tab-queue"></div>
+  <div id="log" role="tabpanel" aria-labelledby="tab-log" hidden></div>
+</footer>
+
+<dialog id="dialog"></dialog>
+<div id="menu" role="menu" hidden></div>
+<div id="toasts" role="alert"></div>
+<script src="app.js"></script>
+<script src="saves.js"></script>
+</body>
+</html>
