@@ -256,6 +256,7 @@ const handlers = {
   musicLoad: (side, quiet) => music.load(side === 'xbox' ? 'xbox' : 'local', quiet),
   musicToXbox: group => music.toXbox(group),
   musicToPc: picks => music.toPc(picks),
+  musicBetter: picks => music.better(picks),
   musicInspect: paths => music.inspect(paths),
   musicImport: groups => music.importLocal(groups),
   musicRemove: (side, picks) => music.remove(side === 'xbox' ? 'xbox' : 'local', picks),

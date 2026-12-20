@@ -21,7 +21,7 @@ function plan(root, albums, titles, ledger, skip = () => false) {
     const have = new Set(look.flatMap(t => t.songs.map(s => s.name.toLowerCase()))), songs = [];
     for (const s of a.songs) {
       const rel = path.relative(root, s.path);
-      if (rel in ledger.songs || s.locked || skip(s)) continue;
+      if (rel in ledger.songs || s.locked || s.copyOf || skip(s)) continue;
       if (have.has(s.xbox.toLowerCase())) { found.push({ rel, key, to: there.id }); continue; }
       songs.push({ path: s.path, name: s.xbox, rel, ms: s.ms, size: s.size, stamp: s.stamp, touched: s.touched });
     }

@@ -8,7 +8,7 @@ const { Readable } = require('stream');
 const { join } = require('./ftp');
 const stdb = require('./stdb');
 const { AUDIO, readWma, plays } = require('./audio');
-const { group: sort, LOOSE } = require('./albums');
+const { group: sort, original, kbps, LOOSE } = require('./albums');
 
 const NUMBERED = /^\d{1,3}\s*[-._ ]\s*(?=\S)/;
 const sizeOf = f => fsp.stat(f).then(s => s.size, () => null);
@@ -198,6 +198,15 @@ module.exports = function createMusic({ remote, host, dir, backups, queue, send,
     });
   }
 
+  // Songs about to be copied from the Xbox that this PC already has in the same or better quality.
+  async function better(picks) {
+    const own = (await albums(dir())).flatMap(a => a.songs), out = [];
+    for (const t of await loadXbox()) for (const s of t.songs) if (picks.some(p => p.id === t.id && p.songs.includes(s.id)) && !s.missing) {
+      const o = original(own, s); if (o) out.push({ id: s.id, name: s.name, kind: path.extname(o.path).slice(1).toUpperCase(), pc: Math.round(kbps(o)), xbox: Math.round(kbps(s)) });
+    }
+    return out;
+  }
+
   // picks: [{ id, songs: [ids] }]
   async function toPc(picks) {
     let already = 0;
@@ -257,5 +266,5 @@ module.exports = function createMusic({ remote, host, dir, backups, queue, send,
   }
   const rename = (id, song, name) => change(db => stdb.rename(db, id, song, name));
 
-  return { load, albums, watch, toXbox, toPc, inspect, importLocal, remove, rename, inside, close: () => { clearTimeout(timer); watcher?.close(); audio.close(); } };
+  return { load, albums, watch, toXbox, toPc, better, inspect, importLocal, remove, rename, inside, close: () => { clearTimeout(timer); watcher?.close(); audio.close(); } };
 };

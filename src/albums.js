@@ -9,8 +9,28 @@ const DISC = /^(cd|dis[ck])\s*[-_.]?\s*(\d{1,2})$/i;
 const tidy = s => s.replace(/\s*\[[^\]]*\]/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || s;
 const low = s => String(s || '').trim().toLowerCase();
 
+// ---- the same song in two qualities ----
+// The Xbox only holds compressed copies, so a song coming back from it is usually worse than the original.
+const COPY = /^\d\d\d? - .+\.wma$/i; // how XTP names songs copied from the Xbox
+const kbps = s => s.ms ? s.size * 8 / s.ms : 0;
+const alike = (song, name, ms) => [song.xbox, fitName(song.name)].some(n => n && low(n) === low(name)) && (!ms || !song.ms || Math.abs(song.ms - ms) < 2500);
+// The PC's own version of a song on the Xbox, if it is at least as good.
+function original(songs, { name, ms, size }) {
+  return songs.filter(s => !s.copyOf && s.size !== size && alike(s, name, ms) && kbps(s) >= kbps({ ms, size }) * 0.95).sort((a, b) => kbps(b) - kbps(a))[0] || null;
+}
+// Copies are listed with their original's album and never count as songs of their own.
+function group(songs, root, rootName) {
+  const back = songs.filter(s => COPY.test(path.basename(s.path)));
+  if (!back.length) return arrange(songs, root, rootName);
+  const own = songs.filter(s => !back.includes(s)), known = arrange(own, root, rootName).flatMap(a => a.songs), copies = new Map();
+  for (const s of back) { const o = original(known, s); if (o) copies.set(s, o); }
+  const out = arrange(songs.filter(s => !copies.has(s)), root, rootName);
+  for (const [s, o] of copies) { const a = out.find(x => x.songs.includes(o)); s.copyOf = o.path; s.xbox = o.xbox; a.songs.splice(a.songs.indexOf(o) + 1, 0, s); }
+  return out;
+}
+
 // rootName: what to call songs that sit directly in the folder.
-function group(songs, root, rootName = LOOSE) {
+function arrange(songs, root, rootName = LOOSE) {
   const home = s => { const d = path.dirname(s.path); return d !== root && DISC.test(path.basename(d)) ? path.dirname(d) : d; };
   const byFolder = new Map();
   for (const s of songs) { const f = home(s); if (!byFolder.has(f)) byFolder.set(f, []); byFolder.get(f).push(s); }
@@ -55,4 +75,4 @@ function nameSongs(songs) {
   for (const s of songs) s.xbox = unique(count.get(low(fitName(s.name))) > 1 && s.artist && fitName(s.name).length < 22 ? fitName(`${s.name} - ${s.artist}`) : fitName(s.name), used);
 }
 
-module.exports = { group, LOOSE };
+module.exports = { group, original, kbps, LOOSE };

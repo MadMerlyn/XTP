@@ -110,6 +110,11 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   check('sends the whole folder by itself', await until(`xboxMusic.titles.some(t => t.name === 'Long Way Down' && t.songs.map(s => s.name).join() === 'Harbour,Signal Fires') && xboxMusic.titles.some(t => t.name === 'Paper Moons') && syncState.state === 'ok'`, 60000));
   song('Artists/Copper Kites/Long Way Down/03 Last Ferry.wav', 500);
   check('sends a song added later by itself', await until(`xboxMusic.titles.some(t => t.name === 'Long Way Down' && t.songs.map(s => s.name).join() === 'Harbour,Signal Fires,Last Ferry') && syncState.state === 'ok'`, 60000)); await sleep(1500); await shot('13-sync');
+  const before = fs.readdirSync(path.join(lib, 'Artists/Copper Kites/Long Way Down')).length;
+  await js(`(() => { const t = xboxMusic.titles.find(t => t.name === 'Long Way Down'); xboxMusic.send([t]); })()`);
+  check('warns when the PC has better copies', await until(`$('dialog').open && $('dialog').innerText.includes('All 3 songs are already')`)); await shot('14-better');
+  await js(`document.querySelector('#dialog .primary').click()`); await sleep(800);
+  check('skips them by default', !fs.existsSync(path.join(lib, 'Long Way Down')) && fs.readdirSync(path.join(lib, 'Artists/Copper Kites/Long Way Down')).length === before);
   const jobs = await js(`document.querySelectorAll('.job.done').length`);
 
   await js(`$('tab-store').click()`);

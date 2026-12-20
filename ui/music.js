@@ -79,7 +79,7 @@ class MusicShelf {
     const n = el('button', { className: `song${this.fresh.has(key) ? ' fresh' : ''}${s.missing || s.locked ? ' bad' : ''}`, draggable: true, title: s.missing ? `${s.name}\nThe list names this song, but its file is missing on the Xbox.` : s.locked ? `${s.name}\nCopy-protected, so it cannot be sent to the Xbox.` : `${s.name}\n${fmt(s.size)}`,
       onclick: e => this.pick(key, e), ondblclick: () => this.send(this.picked()), ondragstart: e => this.drag(e, t, [s]),
       oncontextmenu: e => { e.preventDefault(); if (!this.sel.has(key)) this.pick(key, {}); this.menu(e); } },
-      el('span', {}, String(i + 1)), el('span', {}, s.name), el('span', {}, s.artist), el('span', {}, s.ms ? clock(s.ms) : ''));
+      el('span', {}, String(i + 1)), el('span', {}, s.name), el('span', {}, s.copyOf ? 'Copy from Xbox' : s.artist), el('span', {}, s.ms ? clock(s.ms) : ''));
     n.dataset.key = key; return n;
   }
   pick(key, e) {
@@ -107,14 +107,26 @@ class MusicShelf {
   async send(groups, onto) {
     if (!groups.length || !connected) return;
     if (this.side === 'local') return xboxMusic.take(groups, onto);
-    const had = await attempt(() => xtp.musicToPc(groups.map(g => ({ id: g.id, songs: g.songs.map(s => s.id) }))));
+    let picks = groups.map(g => ({ id: g.id, songs: g.songs.map(s => s.id) }));
+    const better = await attempt(() => xtp.musicBetter(picks)); if (!better) return;
+    if (better.length) {
+      const total = picks.reduce((n, p) => n + p.songs.length, 0), too = el('input', { type: 'checkbox', id: 'copyworse' }), rest = total - better.length;
+      const go = await ask({ title: 'You already have better copies', ok: 'Continue', body: [
+        el('p', {}, `${better.length === total ? (total === 1 ? 'This song is' : `All ${total} songs are`) : `${better.length} of ${total} songs are`} already in your PC music folder in the same or better quality. ${rest ? `Only the other ${rest} will be copied.` : 'Nothing needs to be copied.'}`),
+        el('p', { className: 'hint lines' }, better.slice(0, 5).map(b => `${b.name}: ${b.kind} ${b.pc} kbps on this PC, ${b.xbox} kbps on the Xbox`).join('\n') + (better.length > 5 ? `\nand ${better.length - 5} more` : '')),
+        el('label', { className: 'check' }, too, ' Copy the Xbox versions too, as separate files'), el('p', { className: 'hint' }, 'Your own files are never replaced.')] });
+      if (!go) return;
+      if (!too.checked) { const skip = new Set(better.map(b => b.id)); picks = picks.map(p => ({ ...p, songs: p.songs.filter(id => !skip.has(id)) })).filter(p => p.songs.length); }
+      if (!picks.length) return;
+    }
+    const had = await attempt(() => xtp.musicToPc(picks));
     if (had) toast(`${many(had, 'song')} already in the PC music folder`);
   }
   // Puts songs from the PC onto the Xbox, asking where when there is a choice.
   async take(groups, onto) {
     if (!this.loaded) await this.load();
     if (!this.loaded) return;
-    groups = groups.map(g => ({ ...g, songs: g.songs.filter(s => !s.locked) })).filter(g => g.songs.length);
+    groups = groups.map(g => ({ ...g, songs: g.songs.filter(s => !s.locked && !g.songs.some(o => o.path === s.copyOf)) })).filter(g => g.songs.length);
     if (!groups.length) return toast('Those songs are copy-protected, so they cannot be used on the Xbox', true);
     groups = groups.map(g => ({ ...g, name: g.xbox || g.name, songs: g.songs.map(s => ({ ...s, name: s.xbox || s.name })) }));
     const called = n => this.titles.find(t => t.name.toLowerCase() === n.slice(0, 31).trim().toLowerCase());

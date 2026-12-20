@@ -145,3 +145,24 @@ test('songs still being copied in are waited for', { skip: process.platform !== 
   fs.writeSync(h, wav.subarray(60000)); fs.closeSync(h); const j = await new Promise(res => r.queue.once('finished', res));
   assert.equal(j.state, 'done'); assert.ok(r.db().soundtracks[0].songs[0].ms >= 1900, 'the whole song was sent'); sync.close(); r.close();
 });
+
+test('better copies on the PC are noticed, kept and not sent twice', async () => {
+  const r = await rig(), pc = path.join(r.work, 'pc'), f = path.join(pc, 'Band', 'Album', '01 Song.wav'), { plan } = require('../src/music-sync');
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, makeWav(6, 300)); fs.writeFileSync(path.join(pc, 'Band', 'Album', '02 Other.wav'), makeWav(6, 350)); const raw = fs.readFileSync(f);
+  const [g] = await r.m.albums(pc); let d = r.done(); await r.m.toXbox({ name: g.xbox, to: null, songs: g.songs.map(s => ({ path: s.path, name: s.xbox })) }); await d;
+  const t = r.db().soundtracks[0], picks = [{ id: t.id, songs: t.songs.map(s => s.id) }];
+  const b = await r.m.better(picks); assert.deepEqual(b.map(x => [x.name, x.kind]), [['Song', 'WAV'], ['Other', 'WAV']]); assert.ok(b[0].pc > 1400 && b[0].xbox < 250);
+  d = r.done(); await r.m.toPc(picks); await d; // copied anyway
+  assert.ok(raw.equals(fs.readFileSync(f)), 'the original is untouched'); assert.ok(fs.existsSync(path.join(pc, 'Album', '01 - Song.wma')));
+  const all = await r.m.albums(pc); assert.deepEqual(all.map(a => [a.xbox, a.songs.map(s => [s.xbox, !!s.copyOf])]), [['Album', [['Song', false], ['Song', true], ['Other', false], ['Other', true]]]]);
+  assert.deepEqual(plan(pc, all, (await r.m.load('xbox')).titles, { albums: {}, songs: {} }).groups, [], 'copies are not sent back');
+  fs.rmSync(path.join(pc, 'Band'), { recursive: true }); assert.deepEqual(await r.m.better(picks), []); // only the copies are left
+  assert.ok((await r.m.albums(pc))[0].songs.every(s => !s.copyOf)); r.close();
+});
+
+test('a worse or different PC song is not mistaken for a better one', () => {
+  const { original } = require('../src/albums'), x = { name: 'Intro', ms: 200000, size: 3200000 };
+  const song = (name, ms, kbps) => ({ name, ms, size: ms * kbps / 8 });
+  assert.ok(original([song('Intro', 200400, 320)], x)); assert.ok(original([song('Intro', 200000, 900)], x));
+  assert.equal(original([song('Intro', 200000, 64)], x), null); assert.equal(original([song('Intro', 90000, 320)], x), null); assert.equal(original([song('Outro', 200000, 320)], x), null);
+});

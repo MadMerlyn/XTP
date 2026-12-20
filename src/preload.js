@@ -5,7 +5,7 @@ const CALLS = ['init', 'settings', 'scan', 'connect', 'disconnect', 'remoteList'
   'localList', 'localMkdir', 'localOpen', 'upload', 'download', 'pickGame', 'inspectGame', 'sendGame', 'folders',
   'queueCancel', 'queueRetry', 'queueClear', 'storeApps', 'storeVersions', 'storeInstall',
   'savesLoad', 'savesToPc', 'savesToXbox', 'savesInspect', 'savesImport', 'savesRemove', 'savesPath', 'savesShow', 'savesDrag', 'savesOpenFolder',
-  'musicLoad', 'musicToXbox', 'musicToPc', 'musicInspect', 'musicImport', 'musicRemove', 'musicRename', 'musicShow', 'musicDrag', 'musicOpenFolder',
+  'musicLoad', 'musicToXbox', 'musicToPc', 'musicBetter', 'musicInspect', 'musicImport', 'musicRemove', 'musicRename', 'musicShow', 'musicDrag', 'musicOpenFolder',
   'musicSync', 'musicSyncPreview', 'musicSyncSet', 'musicSyncNow', 'musicChoose'];
 const EVENTS = ['log', 'queue', 'finished', 'scan', 'saves', 'music', 'musicsync', 'musicskip', 'dropfail'];
 

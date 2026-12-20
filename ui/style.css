@@ -162,3 +162,5 @@ dialog select { width: 100%; color: var(--text); }
 .syncbar > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 #syncpath { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
 #syncstate.ok, #syncstate.sending { color: var(--green); } #syncstate.paused { color: var(--red); }
+.lines { white-space: pre-line; }
+#dialog label.check { display: flex; align-items: center; gap: 8px; } #dialog .check input { width: auto; flex: none; margin: 0; }
