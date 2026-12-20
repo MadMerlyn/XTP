@@ -142,5 +142,30 @@ function makeSave(root, title, titleName, save, name, colour) {
   fs.writeFileSync(path.join(dir, 'game.sav'), Buffer.alloc(40000, 1));
 }
 
-module.exports = { start, makeXbe, makeXiso, makeXpr, makeSave };
+// A plain tone, so music tests need no real songs.
+function makeWav(seconds = 1, hz = 440) {
+  const n = 44100 * seconds, b = Buffer.alloc(44 + n * 4);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(44100, 24); b.writeUInt32LE(176400, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) { const v = Math.sin(i * hz * 2 * Math.PI / 44100) * 8000 | 0; b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); }
+  return b;
+}
+// Writes ST.DB by hand from the published layout, apart from the code under test.
+function makeMusic(root, list) {
+  const u = (b, at, v) => b.writeUInt32LE(v, at), header = Buffer.alloc(512), tracks = Buffer.alloc(512 * 100), groups = []; let song = 0;
+  u(header, 0, 1); u(header, 4, list.length); u(header, 8, list.length);
+  list.forEach(([name, songs], id) => {
+    const at = id * 512; u(header, 12 + id * 4, id); u(tracks, at, 136049); u(tracks, at + 4, id); u(tracks, at + 8, songs.length); tracks.write(name, at + 352, 'utf16le');
+    const dir = path.join(root, id.toString(16).padStart(4, '0')); fs.mkdirSync(dir, { recursive: true }); let g, total = 0;
+    songs.forEach(([title, ms], i) => {
+      if (i % 6 === 0) { g = Buffer.alloc(512); u(tracks, at + 12 + i / 6 * 4, groups.length); groups.push(g); u(g, 0, 200819); u(g, 4, id); u(g, 8, i / 6); u(g, 12, 1); }
+      const n = id * 65536 + song++; u(g, 16 + i % 6 * 4, n); u(g, 40 + i % 6 * 4, ms); g.write(title, 64 + i % 6 * 64, 'utf16le'); total += ms;
+      fs.writeFileSync(path.join(dir, n.toString(16).padStart(8, '0') + '.wma'), Buffer.alloc(5000 + i, i));
+    });
+    u(tracks, at + 348, total);
+  });
+  u(header, 412, song); fs.writeFileSync(path.join(root, 'ST.DB'), Buffer.concat([header, tracks, ...groups]));
+}
+
+module.exports = { start, makeXbe, makeXiso, makeXpr, makeSave, makeWav, makeMusic };
 if (require.main === module) start({ port: +process.argv[2] || 21, host: '0.0.0.0' }).then(s => console.log(`Mock Xbox on port ${s.port} (user xbox, password xbox)\nFiles: ${s.root}`));

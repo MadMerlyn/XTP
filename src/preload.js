@@ -4,8 +4,10 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const CALLS = ['init', 'settings', 'scan', 'connect', 'disconnect', 'remoteList', 'remoteMkdir', 'remoteRename', 'remoteRemove',
   'localList', 'localMkdir', 'localOpen', 'upload', 'download', 'pickGame', 'inspectGame', 'sendGame', 'folders',
   'queueCancel', 'queueRetry', 'queueClear', 'storeApps', 'storeVersions', 'storeInstall',
-  'savesLoad', 'savesToPc', 'savesToXbox', 'savesInspect', 'savesImport', 'savesRemove', 'savesPath', 'savesShow', 'savesDrag', 'savesOpenFolder'];
-const EVENTS = ['log', 'queue', 'finished', 'scan', 'saves'];
+  'savesLoad', 'savesToPc', 'savesToXbox', 'savesInspect', 'savesImport', 'savesRemove', 'savesPath', 'savesShow', 'savesDrag', 'savesOpenFolder',
+  'musicLoad', 'musicToXbox', 'musicToPc', 'musicInspect', 'musicImport', 'musicRemove', 'musicRename', 'musicShow', 'musicDrag', 'musicOpenFolder',
+  'musicSync', 'musicSyncPreview', 'musicSyncSet', 'musicSyncNow', 'musicChoose'];
+const EVENTS = ['log', 'queue', 'finished', 'scan', 'saves', 'music', 'musicsync', 'musicskip', 'dropfail'];
 
 const api = {};
 for (const c of CALLS) api[c] = async (...a) => {
@@ -14,5 +16,11 @@ for (const c of CALLS) api[c] = async (...a) => {
   return r.value;
 };
 api.on = (name, fn) => { if (EVENTS.includes(name)) ipcRenderer.on(name, (_e, v) => fn(v)); };
-api.pathFor = file => webUtils.getPathForFile(file);
+let dragged = 0;
+addEventListener('dragenter', () => { dragged = Date.now(); }, true);
+// Waits for the main process on purpose: archive programs delete their files once the drop ends.
+api.dropPaths = files => {
+  const paths = files.map(f => webUtils.getPathForFile(f)).filter(Boolean);
+  return paths.length ? ipcRenderer.sendSync('drop-paths', paths, dragged) : [];
+};
 contextBridge.exposeInMainWorld('xtp', api);

@@ -113,7 +113,7 @@ class SaveShelf {
     this.root.ondrop = e => {
       e.preventDefault(); this.root.classList.remove('drop');
       if (ours(e)) { if (this.side === 'local') xboxSaves.send(xboxSaves.picked()); return; }
-      this.receive([...e.dataTransfer.files].map(f => xtp.pathFor(f)).filter(Boolean));
+      this.receive(xtp.dropPaths([...e.dataTransfer.files]));
     };
   }
   async receive(paths) {

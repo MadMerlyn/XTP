@@ -123,6 +123,7 @@ class Queue extends EventEmitter {
       }
       j.done = start + f.size;
     }
+    if (j.finish) { check(); j.phase = 'Finishing'; this._changed(true); await j.finish(); }
   }
 
   async _up(j, f, signal) {

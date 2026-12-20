@@ -36,6 +36,7 @@ function tabs(ids) {
   for (const id of ids) $('tab-' + id).onclick = () => {
     for (const x of ids) { $(x).hidden = x !== id; $('tab-' + x).setAttribute('aria-selected', x === id); }
     if (id === 'store') loadStore();
+    if (id === 'music') { if (!pcMusic.loaded) pcMusic.load(); if (!xboxMusic.loaded) xboxMusic.load(); }
     if (id === 'saves') { if (!pcSaves.loaded) pcSaves.load(); if (!xboxSaves.loaded) xboxSaves.load(); }
   };
 }
@@ -136,7 +137,7 @@ class Pane {
       e.preventDefault(); this.root.classList.remove('drop');
       const from = e.dataTransfer.getData('text/xtp');
       if (from) { if (from !== this.root.id) { const p = from === 'local' ? local : remote; p.opts.send(p.selected()); } }
-      else this.opts.dropFiles?.([...e.dataTransfer.files].map(f => xtp.pathFor(f)).filter(Boolean));
+      else this.opts.dropFiles?.(xtp.dropPaths([...e.dataTransfer.files]));
     };
   }
   async mkdir() {
@@ -146,7 +147,9 @@ class Pane {
 }
 for (const t of ['dragover', 'drop']) addEventListener(t, e => e.preventDefault());
 
+xtp.on('dropfail', names => toast(`${names.slice(0, 3).join(', ')} could not be read. If you dragged from an archive, extract it to a folder first and drag from there.`, true));
 async function sendPaths(paths) {
+  if (!paths.length) return;
   if (!connected) return toast('Connect to an Xbox first', true);
   if (remote.path === '/') return toast('Open a drive on the Xbox first', true);
   const names = new Set(remote.items.map(i => i.name.toLowerCase()));
@@ -232,7 +235,7 @@ function setConnected(host, banner) {
   $('status').className = host ? 'on' : ''; $('go').textContent = host ? 'Disconnect' : 'Connect';
   if (!host) { remote.items = []; remote.path = ''; remote.parent = null; remote.input.value = ''; drives = []; remote.draw(); drawDrives(); }
   local.mark(); drawConsoles();
-  xboxSaves.titles = []; xboxSaves.sel.clear(); xboxSaves.loaded = false; xboxSaves.last = ''; xboxSaves.draw(); pcSaves.mark();
+  xboxSaves.titles = []; xboxSaves.sel.clear(); xboxSaves.loaded = false; xboxSaves.last = ''; xboxSaves.draw(); pcSaves.mark(); xboxMusic.reset(); pcMusic.mark(); drawSync();
 }
 async function connect() {
   $('go').disabled = true; $('status').className = ''; $('status').textContent = `Connecting to ${$('host').value}`;
@@ -243,7 +246,7 @@ async function connect() {
   setConnected(r.host, r.banner);
   await remote.open('/');
   if (chosenApp) showApp(chosenApp); // its folder list belongs to this console
-  xboxSaves.load();
+  xboxSaves.load(); if (!$('music').hidden) xboxMusic.load();
 }
 $('connect').onsubmit = async e => {
   e.preventDefault();
@@ -374,7 +377,7 @@ xtp.on('finished', j => {
   if (j.state === 'failed') toast(`${j.name} failed. ${j.error}`, true);
   if (j.state === 'done') {
     if (j.type === 'download') { if (local.path) local.open(local.path); }
-    else { if (!['upload', 'save'].includes(j.type)) toast(`${j.name} is on your Xbox in ${j.target}`); if (connected && remote.path && j.target.startsWith(remote.path)) remote.open(remote.path); }
+    else { if (!['upload', 'save', 'music'].includes(j.type)) toast(`${j.name} is on your Xbox in ${j.target}`); if (connected && remote.path && j.target.startsWith(remote.path)) remote.open(remote.path); }
   }
 });
 $('clear').onclick = () => xtp.queueClear();
@@ -385,7 +388,7 @@ xtp.on('log', l => {
   if (end) box.scrollTop = box.scrollHeight;
 });
 
-tabs(['files', 'saves', 'store']); tabs(['queue', 'log']);
+tabs(['files', 'saves', 'music', 'store']); tabs(['queue', 'log']);
 (async () => {
   const s = await xtp.init(); settings = s.settings; api = s.storeApi;
   if (settings.sites[0]) { const x = settings.sites[0]; $('host').value = x.host; $('port').value = x.port; $('user').value = x.user; $('pass').value = x.pass; }

@@ -156,3 +156,20 @@ test('live homebrew store: list, fetch, unpack, install', { skip: process.env.OF
   assert.ok(phases.has('Downloading') && phases.has('Sending'));
   conn.close(); srv.close();
 });
+
+test('files dragged out of WinRAR and 7-Zip are kept', () => {
+  const { claim } = require('../src/drops'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xtp-drop-')), keep = path.join(tmp, 'keep');
+  const put = (p, t) => { const f = path.join(tmp, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); return f; };
+  put('Rar$DRa1.1.rartemp/Game/default.xbe', 'old'); const later = Date.now() + 5000;
+  assert.deepEqual(claim(['Game'], { tmp, keep, since: later }), { paths: [], missing: ['Game'] }, 'an earlier drag is never used');
+  put('Rar$DRa1.2.rartemp/Game/default.xbe', 'new'); put('Rar$DRa1.2.rartemp/readme.txt', 'r');
+  fs.mkdirSync(path.join(tmp, 'Rar$DRa1.3.rartemp')); // newer, but without these files
+  const w = claim(['Game', 'readme.txt'], { tmp, keep });
+  assert.equal(fs.readFileSync(path.join(w.paths[0], 'default.xbe'), 'utf8'), 'new'); assert.equal(w.paths.length, 2);
+  assert.ok(!fs.existsSync(path.join(tmp, 'Rar$DRa1.2.rartemp')), 'moved, so WinRAR cannot delete it');
+  put('7zEC63B29A6/Game/a.bin', 'z'); put('7zEC63B29A6/b.txt', 'z');
+  const z = claim([path.join(tmp, '7zEC63B29A6')], { tmp, keep });
+  assert.deepEqual(z.paths.map(p => path.basename(p)).sort(), ['Game', 'b.txt']); assert.ok(z.paths.every(p => fs.existsSync(p)));
+  const own = put('Mine/file.txt', 'x'); assert.deepEqual(claim([own], { tmp, keep }), { paths: [own], missing: [] }); assert.ok(fs.existsSync(own));
+  assert.deepEqual(claim(['..\\Mine'], { tmp, keep }).missing, ['..\\Mine']);
+});

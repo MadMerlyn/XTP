@@ -6,7 +6,7 @@ const { app, BrowserWindow, dialog, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { start, makeXbe, makeXiso, makeSave } = require('./mock-xbox');
+const { start, makeXbe, makeXiso, makeSave, makeWav, makeMusic } = require('./mock-xbox');
 
 const out = process.argv[2] || path.join(os.tmpdir(), 'xtp-shots');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'xtp-ui-'));
@@ -24,12 +24,15 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   const srv = await start({ maxSessions: 1, noDates: true, rawBanner: '220-Client IP: 127.0.0.1\r\n220-\r\n220 UnleashX FTP Server ready.' }); /* as a real console behaves */ fs.mkdirSync(path.join(srv.root, 'E', 'Apps')); fs.writeFileSync(path.join(srv.root, 'E', '<img src=x>'.replace(/[<>]/g, '_')), 'a');
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [iso] });
 
-  const udata = path.join(srv.root, 'E', 'UDATA'), pcSaves = path.join(work, 'PC Saves');
+  const udata = path.join(srv.root, 'E', 'UDATA'), pcSaves = path.join(work, 'PC Saves'), pcMusic = path.join(work, 'PC Music');
   [['58545001', 'Circuit Nomads', [['Career, 42 percent', 0xF9A0], ['Garage backup', 0x07FF], ['Ghost laps', 0xFD20]]], ['58545002', 'Deep Hollow', [['Chapter 3: The Lift', 0x7BEF], ['Autosave', 0x4A1F]]], ['58545003', 'Puck Society', [['Season two', 0x26DF]]]]
     .forEach(([id, title, list]) => list.forEach(([n, c], i) => makeSave(udata, id, title, '0000000000A' + i, n, c)));
   makeSave(pcSaves, '58545004', 'Tin Harbour', 'ABCDEF012345', 'Dock level', 0x9E60);
   const extra = path.join(work, 'drop'); makeSave(extra, '58545005', 'Moth Garden', 'AAAABBBBCCCC', 'Night two', 0xC81F);
-  fs.mkdirSync(path.join(work, 'profile'), { recursive: true }); fs.writeFileSync(path.join(work, 'profile', 'settings.json'), JSON.stringify({ savesDir: pcSaves }));
+  fs.mkdirSync(path.join(work, 'profile'), { recursive: true }); fs.writeFileSync(path.join(work, 'profile', 'settings.json'), JSON.stringify({ savesDir: pcSaves, musicDir: pcMusic }));
+  const xm = path.join(srv.root, 'E/TDATA/fffe0000/music'), wav = (d, n, hz) => { fs.mkdirSync(path.join(pcMusic, d), { recursive: true }); fs.writeFileSync(path.join(pcMusic, d, n), makeWav(2, hz)); };
+  makeMusic(xm, [['Night Drive', [['Low Beams', 201000], ['Exit 14', 187000], ['Toll Road', 243000], ['Wet Asphalt', 222000], ['Cassette Hiss', 95000], ['Off Ramp', 260000], ['Home by Four', 301000]]], ['Skate Session', [['Kickturn', 154000], ['Grip Tape', 178000]]]]);
+  wav('Garage Demos', '01 - First Take.wav', 330); wav('Garage Demos', '02 - Second Take.wav', 440); wav('Quiet Hours', '01 - Window Light.wav', 220);
   let opened = ''; shell.openPath = async p => { opened = p; return ''; };
   require('../src/main');
   await app.whenReady();
@@ -79,6 +82,34 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   check('notices a save deleted on the Xbox', await until(`!xboxSaves.all().some(s => s.game === 'Puck Society')`, 25000));
   fs.readdirSync(pcSaves).forEach(d => fs.rmSync(path.join(pcSaves, d), { recursive: true }));
   check('an empty saves folder says so', await until(`$('saves-pc').innerText.includes('No saves here yet')`));
+  await js(`$('tab-music').click()`);
+  check('shows soundtracks from both sides', await until(`xboxMusic.loaded && pcMusic.loaded && xboxMusic.all().length === 9 && pcMusic.all().length === 3`));
+  await js(`$('musicfolder').click()`); await sleep(300); check('Open folder opens the PC music folder', opened === pcMusic);
+  await js(`document.querySelector('#music-xbox .gamehead').click()`); await shot('9-music');
+  await js(`xboxMusic.sel = new Set(['1|' + xboxMusic.titles[1].songs[0].id]); xboxMusic.mark(); xboxMusic.copy.click()`);
+  check('copies a song to the PC', await until(`pcMusic.titles.some(t => t.name === 'Skate Session' && t.songs[0].name === 'Kickturn')`));
+  await js(`(() => { const g = pcMusic.titles.find(t => t.name === 'Garage Demos'); pcMusic.sel = new Set(g.songs.map(s => pcMusic.key(g, s))); pcMusic.mark(); pcMusic.copy.click(); })()`);
+  check('asks where to add songs', await until(`document.querySelector('#dialog').open && document.querySelector('#dialog h2').textContent === 'Send 2 songs to the Xbox'`));
+  await shot('10-send-music'); await js(`document.querySelector('#dialog .primary').click()`);
+  check('converts songs and adds a soundtrack', await until(`xboxMusic.titles.some(t => t.name === 'Garage Demos' && t.songs.map(s => s.name).join() === 'First Take,Second Take' && t.songs.every(s => !s.missing && s.ms > 1500))`, 40000));
+  await js(`(() => { const t = xboxMusic.titles[0]; xboxMusic.sel = new Set(t.songs.map(s => xboxMusic.key(t, s))); xboxMusic.mark(); xboxMusic.name.click(); })()`); await sleep(200);
+  await js(`document.querySelector('#dialog input').value = 'Night Drive II'; document.querySelector('#dialog .primary').click()`);
+  check('renames a soundtrack', await until(`xboxMusic.titles[0].name === 'Night Drive II'`));
+  await js(`(() => { const t = xboxMusic.titles[1]; xboxMusic.sel = new Set(t.songs.map(s => xboxMusic.key(t, s))); xboxMusic.mark(); xboxMusic.del.click(); })()`); await sleep(200);
+  await js(`document.querySelector('#dialog .danger').click()`);
+  check('deletes a soundtrack and its files', await until(`xboxMusic.loaded && !xboxMusic.titles.some(t => t.name === 'Skate Session')`)); await sleep(800); check('no leftovers on the Xbox', fs.readdirSync(xm).sort().join() === '0000,0002,ST.DB');
+  const lib = path.join(work, 'My Library'), song = (p, hz) => { const f = path.join(lib, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, makeWav(2, hz)); };
+  song('Artists/Copper Kites/Long Way Down/01 Harbour.wav', 300); song('Artists/Copper Kites/Long Way Down/02 Signal Fires.wav', 350); song('Artists/Nell Varga/Paper Moons/01 Lantern.wav', 420);
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [lib] });
+  await js(`$('choosemusic').click()`);
+  check('shows the chosen music folder', await until(`$('syncpath').textContent === ${JSON.stringify(lib)} && pcMusic.titles.map(t => t.name).join() === 'Long Way Down,Paper Moons'`));
+  await js(`$('syncon').click()`);
+  check('asks before the first automatic send', await until(`$('dialog').open && $('dialog').innerText.includes('3 songs will be converted')`)); await shot('12-sync-ask');
+  check('nothing is sent before agreeing', !fs.existsSync(path.join(xm, '0003')));
+  await js(`document.querySelector('#dialog .primary').click()`);
+  check('sends the whole folder by itself', await until(`xboxMusic.titles.some(t => t.name === 'Long Way Down' && t.songs.map(s => s.name).join() === 'Harbour,Signal Fires') && xboxMusic.titles.some(t => t.name === 'Paper Moons') && syncState.state === 'ok'`, 60000));
+  song('Artists/Copper Kites/Long Way Down/03 Last Ferry.wav', 500);
+  check('sends a song added later by itself', await until(`xboxMusic.titles.some(t => t.name === 'Long Way Down' && t.songs.map(s => s.name).join() === 'Harbour,Signal Fires,Last Ferry') && syncState.state === 'ok'`, 60000)); await sleep(1500); await shot('13-sync');
   const jobs = await js(`document.querySelectorAll('.job.done').length`);
 
   await js(`$('tab-store').click()`);
@@ -92,7 +123,8 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   await js(`$('tab-log').click(); $('tab-files').click()`); await js(`remote.open('/E/Games')`); await shot('5-log');
 
   w.setSize(1020, 640); await sleep(300); await shot('6-small');
-  await js(`$('tab-saves').click()`); await shot('8-saves-small');
+  await js(`$('tab-saves').click()`); await shot('8-saves-small'); await js(`$('tab-music').click()`); await shot('11-music-small');
+  check('music buttons fit at the smallest size', await js(`[...document.querySelectorAll('#music .tools button')].every(b => b.getBoundingClientRect().right <= b.closest('.pane').getBoundingClientRect().right)`)); await js(`$('tab-saves').click()`);
   check('save buttons fit at the smallest size', await js(`[...document.querySelectorAll('#saves .tools button')].every(b => b.getBoundingClientRect().right <= b.closest('.pane').getBoundingClientRect().right)`));
   check('header fits at the smallest size', await js(`document.documentElement.scrollWidth <= innerWidth && $('go').getBoundingClientRect().right < innerWidth`));
   check('asks for a second connection only once', srv.state.refused === 1);

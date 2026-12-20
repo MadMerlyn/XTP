@@ -7,9 +7,9 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/unit.test.js test/saves.test.js",
+    "test": "node --test test/unit.test.js test/saves.test.js test/music.test.js",
     "test:ui": "electron test/ui-smoke.js",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis"
   },
   "build": {
     "appId": "org.xtp.client",
@@ -24,13 +24,17 @@
       "output": "dist"
     },
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "icon": "build/icon.ico",
       "signExecutable": false
     },
-    "portable": {
-      "artifactName": "XTP.exe"
-    }
+    "nsis": {
+      "script": "build/launcher.nsi",
+      "artifactName": "XTP.exe",
+      "differentialPackage": false,
+      "packElevateHelper": false
+    },
+    "publish": null
   },
   "devDependencies": {
     "electron": "^45.8.2",

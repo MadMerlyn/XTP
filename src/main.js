@@ -9,9 +9,13 @@ const { Queue } = require('./queue');
 const { scan, tidy } = require('./scan');
 const { cleanName } = require('./fatx');
 const { fromPath, inspectGame } = require('./sources');
-const { findFolders } = require('./folders');
+const { claim } = require('./drops');
+const { findFolders, freeSpace } = require('./folders');
 const store = require('./store');
 const createSaves = require('./save-service');
+const createMusic = require('./music-service');
+const createSync = require('./music-sync');
+const { Audio } = require('./audio');
 
 let win = null, browse = null, transfer = null, login = null, single = false, scanning = null, settings = null, apps = null;
 const games = new Map();
@@ -20,7 +24,7 @@ const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch
 const log = (kind, text) => send('log', { kind, text, time: Date.now() });
 
 // ---- settings ----
-const DEFAULTS = { gameDir: 'Games', appDir: 'Apps', drive: 'E', localDir: '', savesDir: '', sites: [] };
+const DEFAULTS = { gameDir: 'Games', appDir: 'Apps', drive: 'E', localDir: '', savesDir: '', musicDir: '', sites: [] };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; }
@@ -92,6 +96,20 @@ const safeRel = rel => rel.split('/').map(p => {
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? '_' + n : n;
 }).join('/');
 
+const musicDir = () => settings.musicDir || path.join(app.getPath('documents'), 'XTP Music');
+const music = createMusic({
+  remote, queue, log,
+  send: (ch, v) => { send(ch, v); if (v.side === 'local' && v.changed) sync.schedule(); },
+  details: () => path.join(app.getPath('userData'), 'music-details.json'),
+  tmpRoot, host: () => login?.host, dir: musicDir, audio: new Audio(), trash: p => shell.trashItem(p),
+  backups: () => path.join(app.getPath('userData'), 'soundtrack-backups'), safeName: n => safeRel(n.replace(/[\\/]/g, '_')),
+  toImage: f => { const i = nativeImage.createFromPath(f); return i.isEmpty() ? null : i.resize({ width: 96 }).toDataURL(); }
+});
+const sync = createSync({
+  host: () => login?.host, dir: musicDir, file: () => path.join(app.getPath('userData'), 'music-sync.json'), music, queue, send, log,
+  freeSpace: () => freeSpace(browse?.banner || '').E ?? null
+});
+
 // ---- handlers ----
 const handlers = {
   init: () => ({
@@ -120,12 +138,12 @@ const handlers = {
     try { browse = await openBrowse(); } catch (e) { login = null; throw e; }
     settings.sites = settings.sites.filter(s => s.host !== host);
     if (remember) settings.sites.unshift({ host, port, user: login.user, pass: seal(login.pass) });
-    saveSettings();
+    saveSettings(); sync.connected();
     return { banner: tidy(browse.banner), host };
   },
   disconnect: () => {
     if (busy()) throw new Error('A transfer is running. Cancel it first.');
-    disconnect();
+    disconnect(); sync.disconnected();
   },
 
   remoteList: async dir => (await remote()).list(dir),
@@ -177,7 +195,8 @@ const handlers = {
       const src = await fromPath(p), target = isDir ? join(remoteDir, cleanName(name)) : remoteDir;
       if (src.renamed) log('status', `${name}: ${src.renamed} name(s) shortened or changed to suit the Xbox drive`);
       if (isDir && !src.files.length && !src.dirs.length) await (await remote()).mkdir(target);
-      else queue.add({ type: 'upload', name, target, files: src.files, dirs: src.dirs });
+      else queue.add({ type: 'upload', name, target, files: src.files, dirs: src.dirs,
+        cleanup: p.startsWith(path.join(tmpRoot, 'drop-')) ? () => fs.rm(p, { recursive: true, force: true }, () => {}) : undefined });
     }
   },
   download: async (dir, items, localDir) => {
@@ -234,6 +253,30 @@ const handlers = {
     await fsp.mkdir(d, { recursive: true }); const err = await shell.openPath(d); if (err) throw new Error(err);
   },
 
+  musicLoad: (side, quiet) => music.load(side === 'xbox' ? 'xbox' : 'local', quiet),
+  musicToXbox: group => music.toXbox(group),
+  musicToPc: picks => music.toPc(picks),
+  musicInspect: paths => music.inspect(paths),
+  musicImport: groups => music.importLocal(groups),
+  musicRemove: (side, picks) => music.remove(side === 'xbox' ? 'xbox' : 'local', picks),
+  musicRename: (id, song, name) => music.rename(id, song, name),
+  musicShow: p => shell.showItemInFolder(music.inside(p)),
+  musicDrag: paths => {
+    const files = paths.map(p => music.inside(p));
+    if (files.length) win.webContents.startDrag({ file: files[0], files, icon: nativeImage.createFromPath(path.join(__dirname, '..', 'ui', 'icon.png')).resize({ width: 48 }) });
+  },
+  musicSync: () => sync.state(),
+  musicSyncPreview: () => sync.preview(),
+  musicSyncSet: on => sync.set(on),
+  musicSyncNow: () => sync.now(),
+  musicChoose: async () => {
+    if (queue.jobs.some(j => j.sync && ['queued', 'active'].includes(j.state))) throw new Error('Music is being sent. Wait for it to finish, or cancel it first.');
+    const r = await dialog.showOpenDialog(win, { title: 'Choose your music folder', defaultPath: musicDir(), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    settings.musicDir = r.filePaths[0]; saveSettings(); music.watch(); return sync.state();
+  },
+  musicOpenFolder: async () => { await fsp.mkdir(musicDir(), { recursive: true }); const err = await shell.openPath(musicDir()); if (err) throw new Error(err); },
+
   storeApps: async refresh => { if (!apps || refresh) apps = await store.listApps(); return apps; },
   storeVersions: id => store.getVersions(id),
   storeInstall: async (name, version, remoteDir) => {
@@ -252,6 +295,26 @@ for (const [name, fn] of Object.entries(handlers)) ipcMain.handle(name, async (e
   catch (err) { log('error', err.message); return { error: err.message }; }
 });
 
+function dropPaths(e, paths, since) {
+  if (e.senderFrame !== win?.webContents.mainFrame) return [];
+  try {
+    const r = claim(paths, { tmp: os.tmpdir(), keep: tmpRoot, since });
+    if (r.missing.length) send('dropfail', r.missing);
+    return r.paths;
+  } catch (err) { log('error', err.message); send('dropfail', paths); return []; }
+}
+// Setting returnValue sends the answer, so it must happen exactly once.
+ipcMain.on('drop-paths', (e, ...args) => { e.returnValue = dropPaths(e, ...args); });
+
+// Working folders are normally removed on exit; this catches any left by a crash.
+async function tidyTemp() {
+  for (const n of await fsp.readdir(os.tmpdir()).catch(() => [])) {
+    const pid = +(/^xtp-(\d+)$/.exec(n)?.[1] || 0);
+    if (!pid || pid === process.pid) continue;
+    try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') await fsp.rm(path.join(os.tmpdir(), n), { recursive: true, force: true }).catch(() => {}); }
+  }
+}
+
 function createWindow() {
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
@@ -266,11 +329,14 @@ function createWindow() {
     const choice = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Keep transferring', 'Quit'], cancelId: 0, defaultId: 0, message: 'A transfer is still running. Quit anyway?' });
     if (choice === 0) e.preventDefault();
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.show();
+    if (process.env.XTP_READY) fs.writeFile(process.env.XTP_READY, '', () => {}); // closes the launcher's loading screen
+  });
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
 }
 
-app.whenReady().then(() => { loadSettings(); createWindow(); });
+app.whenReady().then(() => { loadSettings(); createWindow(); tidyTemp(); });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { saves.close(); disconnect(); fs.rmSync(tmpRoot, { recursive: true, force: true }); });
+app.on('will-quit', () => { saves.close(); sync.close(); music.close(); disconnect(); fs.rmSync(tmpRoot, { recursive: true, force: true }); });
 setInterval(() => { if (browse && !browse.closed) browse.noop().catch(() => {}); }, 45000).unref();

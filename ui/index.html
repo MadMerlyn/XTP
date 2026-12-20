@@ -33,6 +33,7 @@
   <nav role="tablist">
     <button role="tab" id="tab-files" aria-selected="true" aria-controls="files">Files</button>
     <button role="tab" id="tab-saves" aria-selected="false" aria-controls="saves">Saves</button>
+    <button role="tab" id="tab-music" aria-selected="false" aria-controls="music">Music</button>
     <button role="tab" id="tab-store" aria-selected="false" aria-controls="store">Homebrew store</button>
   </nav>
 
@@ -45,6 +46,12 @@
     <div class="pane" id="saves-xbox"></div>
     <div class="pane" id="saves-pc"></div>
     <p class="hint note">Drag saves across to copy them, or drop save folders and zips from Explorer.</p>
+  </section>
+
+  <section id="music" role="tabpanel" aria-labelledby="tab-music" hidden>
+    <div class="pane" id="music-xbox"></div>
+    <div class="pane" id="music-pc"></div>
+    <p class="hint note">Drag songs or whole soundtracks across, or drop music files and folders from Explorer. Songs are converted to the Xbox format for you.</p>
   </section>
 
   <section id="store" role="tabpanel" aria-labelledby="tab-store" hidden>
@@ -74,5 +81,6 @@
 <div id="toasts" role="alert"></div>
 <script src="app.js"></script>
 <script src="saves.js"></script>
+<script src="music.js"></script>
 </body>
 </html>
