@@ -87,6 +87,39 @@ test('disc images: files stream straight from the image', async () => {
   await assert.rejects(inspectGame(cut), /incomplete|not an original/);
 });
 
+// Builds an image by hand, for layouts makeXiso never makes. `entries` are
+// [name, sector, size, isDir], chained left to right; `left` overrides the
+// left pointer of an entry (by index).
+function rawXiso(entries, sectors, left = {}) {
+  const S = 2048, offs = []; let off = 0;
+  for (const [n] of entries) { offs.push(off); off += (14 + n.length + 3) & ~3; }
+  const tbl = Buffer.alloc(Math.ceil(off / S) * S, 0xFF), img = Buffer.alloc(sectors * S);
+  entries.forEach(([n, sector, size, dir], i) => {
+    const at = offs[i];
+    tbl.writeUInt16LE(left[i] ?? 0, at); tbl.writeUInt16LE(offs[i + 1] ? offs[i + 1] / 4 : 0, at + 2);
+    tbl.writeUInt32LE(sector, at + 4); tbl.writeUInt32LE(size, at + 8);
+    tbl[at + 12] = dir ? 0x10 : 0x80; tbl[at + 13] = n.length; tbl.write(n, at + 14, 'latin1');
+  });
+  tbl.copy(img, 40 * S);
+  img.write('MICROSOFT*XBOX*MEDIA', 0x10000, 'latin1');
+  img.writeUInt32LE(40, 0x10014); img.writeUInt32LE(tbl.length, 0x10018);
+  return img;
+}
+
+test('disc images: odd and hostile images', async () => {
+  const dir = tmp(), open = (name, img) => { const f = path.join(dir, name); fs.writeFileSync(f, img); return openXiso(f); };
+  // A file with no bytes may be listed as starting past the end of the image.
+  const empty = await open('empty.iso', rawXiso([['none.txt', 9000, 0, false]], 50));
+  assert.deepEqual(empty.files.map(f => f.rel), ['none.txt']);
+  // 0xFFFF as a link on an entry that isn't the first means "nothing", and
+  // must not drop the entry itself or the ones after it.
+  const linked = await open('linked.iso', rawXiso([['a', 41, 1, false], ['b', 41, 1, false], ['c', 41, 1, false]], 50, { 1: 0xFFFF }));
+  assert.deepEqual(linked.files.map(f => f.rel), ['a', 'b', 'c']);
+  // Folder tables that all lie in the same place are not read 300 times.
+  const folders = Array.from({ length: 300 }, (_, i) => ['d' + i, 100 + i, 1 << 20, true]);
+  await assert.rejects(open('overlap.iso', rawXiso(folders, 1000)), /damaged directory/);
+});
+
 test('queue recovers from a dropped connection and a temporary refusal', async () => {
   const srv = await start(), dir = tmp(); let conn = null;
   fs.writeFileSync(path.join(dir, 'one.bin'), crypto.randomBytes(400_000)); fs.writeFileSync(path.join(dir, 'two.bin'), crypto.randomBytes(400_000));
