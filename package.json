@@ -1,7 +1,7 @@
 {
   "name": "xtp",
   "productName": "XTP",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "Open-source FTP client for the original Xbox",
   "main": "src/main.js",
   "license": "GPL-3.0-or-later",
