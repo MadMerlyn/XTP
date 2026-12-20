@@ -6,8 +6,8 @@ const CALLS = ['init', 'settings', 'scan', 'connect', 'disconnect', 'remoteList'
   'queueCancel', 'queueRetry', 'queueClear', 'storeApps', 'storeVersions', 'storeInstall',
   'savesLoad', 'savesToPc', 'savesToXbox', 'savesInspect', 'savesImport', 'savesRemove', 'savesPath', 'savesShow', 'savesDrag', 'savesOpenFolder',
   'musicLoad', 'musicToXbox', 'musicToPc', 'musicBetter', 'musicInspect', 'musicImport', 'musicRemove', 'musicRename', 'musicShow', 'musicDrag', 'musicOpenFolder',
-  'musicSync', 'musicSyncPreview', 'musicSyncSet', 'musicSyncNow', 'musicChoose'];
-const EVENTS = ['log', 'queue', 'finished', 'scan', 'saves', 'music', 'musicsync', 'musicskip', 'dropfail'];
+  'musicSync', 'musicSyncPreview', 'musicSyncSet', 'musicSyncNow', 'musicChoose', 'updateCheck', 'updateInstall'];
+const EVENTS = ['log', 'queue', 'finished', 'scan', 'saves', 'music', 'musicsync', 'musicskip', 'dropfail', 'update'];
 
 const api = {};
 for (const c of CALLS) api[c] = async (...a) => {

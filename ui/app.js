@@ -389,10 +389,13 @@ xtp.on('log', l => {
 });
 
 tabs(['files', 'saves', 'music', 'store']); tabs(['queue', 'log']);
-(async () => {
+addEventListener('DOMContentLoaded', async () => { // once the other scripts have loaded
   const s = await xtp.init(); settings = s.settings; api = s.storeApi;
+  $('version').textContent = `XTP ${s.version}`; if (s.updated) toast(`XTP was updated to ${s.version}`);
+  if (s.updateFailed) toast('XTP could not replace its own file, so the old version was kept. Close any other XTP windows and try again.', true);
+  if (settings.updateCheck) lookForUpdate(true);
   if (settings.sites[0]) { const x = settings.sites[0]; $('host').value = x.host; $('port').value = x.port; $('user').value = x.user; $('pass').value = x.pass; }
   drawConsoles(); local.open(s.home); rescan();
   // Keep looking until a console turns up, so one switched on later appears by itself.
   setInterval(() => { if (!connected && !$('rescan').disabled && !found.some(f => f.kind === 'xbox')) rescan(); }, 60000);
-})();
+});

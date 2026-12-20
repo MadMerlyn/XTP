@@ -16,6 +16,7 @@ const createSaves = require('./save-service');
 const createMusic = require('./music-service');
 const createSync = require('./music-sync');
 const { Audio } = require('./audio');
+const update = require('./update');
 
 let win = null, browse = null, transfer = null, login = null, single = false, scanning = null, settings = null, apps = null;
 const games = new Map();
@@ -24,7 +25,7 @@ const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch
 const log = (kind, text) => send('log', { kind, text, time: Date.now() });
 
 // ---- settings ----
-const DEFAULTS = { gameDir: 'Games', appDir: 'Apps', drive: 'E', localDir: '', savesDir: '', musicDir: '', sites: [] };
+const DEFAULTS = { gameDir: 'Games', appDir: 'Apps', drive: 'E', localDir: '', savesDir: '', musicDir: '', updateCheck: true, seenVersion: '', sites: [] };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; }
@@ -111,14 +112,30 @@ const sync = createSync({
 });
 
 // ---- handlers ----
+const exe = process.env.XTP_EXE || '', marker = process.env.XTP_UPDATE || ''; // set by the launcher; empty when run from source
+let release = null, updating = false;
 const handlers = {
   init: () => ({
+    updated: justUpdated(), updateFailed: process.argv.includes('--update-failed'),
     settings: publicSettings(), version: app.getVersion(), storeApi: store.API,
     home: settings.localDir && fs.existsSync(settings.localDir) ? settings.localDir : os.homedir()
   }),
   settings: patch => {
     for (const k of ['gameDir', 'appDir', 'drive', 'localDir']) if (typeof patch[k] === 'string') settings[k] = patch[k].slice(0, 300);
+    if (typeof patch.updateCheck === 'boolean') settings.updateCheck = patch.updateCheck;
     saveSettings(); return publicSettings();
+  },
+  updateCheck: async () => { release = await update.check(app.getVersion()); return release && { version: release.version, notes: release.notes, size: release.size }; },
+  updateInstall: async () => {
+    if (!release) throw new Error('There is no update to install');
+    if (!exe || !marker) throw new Error('XTP is running from source, so update it with git');
+    if (updating) return;
+    const free = () => { if (busy()) throw new Error('A transfer is running. Update XTP when it has finished.'); };
+    free(); updating = true; let last = -1;
+    try {
+      await update.install(release, exe, marker, { ready: free, onProgress: p => { const n = Math.floor(p * 100); if (n !== last) send('update', last = n); } });
+      setTimeout(() => app.quit(), 200);
+    } finally { updating = false; }
   },
 
   scan: () => {
@@ -307,6 +324,12 @@ function dropPaths(e, paths, since) {
 // Setting returnValue sends the answer, so it must happen exactly once.
 ipcMain.on('drop-paths', (e, ...args) => { e.returnValue = dropPaths(e, ...args); });
 
+function justUpdated() {
+  const now = app.getVersion(), was = settings.seenVersion;
+  if (was !== now) { settings.seenVersion = now; saveSettings(); }
+  return !!was && update.newer(now, was);
+}
+
 // Working folders are normally removed on exit; this catches any left by a crash.
 async function tidyTemp() {
   for (const n of await fsp.readdir(os.tmpdir()).catch(() => [])) {
@@ -337,7 +360,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
 }
 
-app.whenReady().then(() => { loadSettings(); createWindow(); tidyTemp(); });
+app.whenReady().then(() => { loadSettings(); createWindow(); tidyTemp(); if (exe) update.clean(exe, process.argv.includes('--update-failed')); });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { saves.close(); sync.close(); music.close(); disconnect(); fs.rmSync(tmpRoot, { recursive: true, force: true }); });
 setInterval(() => { if (browse && !browse.closed) browse.noop().catch(() => {}); }, 45000).unref();

@@ -34,6 +34,8 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   makeMusic(xm, [['Night Drive', [['Low Beams', 201000], ['Exit 14', 187000], ['Toll Road', 243000], ['Wet Asphalt', 222000], ['Cassette Hiss', 95000], ['Off Ramp', 260000], ['Home by Four', 301000]]], ['Skate Session', [['Kickturn', 154000], ['Grip Tape', 178000]]]]);
   wav('Garage Demos', '01 - First Take.wav', 330); wav('Garage Demos', '02 - Second Take.wav', 440); wav('Quiet Hours', '01 - Window Light.wav', 220);
   let opened = ''; shell.openPath = async p => { opened = p; return ''; };
+  const realFetch = globalThis.fetch; // an invented release, so the update check needs no network
+  globalThis.fetch = (url, o) => String(url).startsWith('https://api.github.com/') ? Promise.resolve(Response.json({ tag_name: 'v99.0.0', body: '## New in 99\n\n- **Something** new\n\n## Download\n\nhidden', assets: [{ name: 'XTP.exe', size: 111e6, digest: 'sha256:' + '0'.repeat(64), browser_download_url: 'https://github.com/husky3g/XTP/releases/download/v99.0.0/XTP.exe' }] })) : realFetch(url, o);
   require('../src/main');
   await app.whenReady();
   while (!BrowserWindow.getAllWindows()[0]) await sleep(50);
@@ -45,7 +47,9 @@ const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if
   if (w.webContents.isLoading()) await new Promise(r => w.webContents.once('did-finish-load', r));
   await until('settings'); await sleep(300);
   await js(`local.open(${JSON.stringify(pc)})`);
-  await shot('1-start');
+  check('offers a new version', await until(`$('update').textContent === 'Update to 99.0.0'`)); await shot('1-start');
+  await js(`$('update').click()`); check('shows what is new', await until(`$('dialog').open && $('dialog').innerText.includes('\u2022 Something new') && !$('dialog').innerText.includes('hidden')`)); await shot('15-update');
+  await js(`document.querySelector('#dialog .actions button').click()`);
 
   await js(`$('host').value='127.0.0.1'; $('port').value='${srv.port}'; $('go').click()`);
   check('connects and lists drives', await until(`drives.length === 6 && remote.items.length === 6`));

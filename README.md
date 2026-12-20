@@ -11,6 +11,7 @@ An open-source FTP client for the original Xbox, for Windows.
 | ![Saves on the Xbox and the PC, with their pictures](docs/saves.png) | ![Soundtracks on the Xbox beside a music folder on the PC](docs/music.png) |
 
 - **Finds consoles for you.** Scans your local networks at startup and recognises an Xbox by its FTP greeting or network adapter. It only reads the greeting and never tries a password.
+- **Updates itself.** XTP looks for a new release on GitHub when it starts and offers to install it. The download is checked against the release before it replaces `XTP.exe`. You can turn the check off in the update window.
 - **Two-pane file manager.** Drag and drop between PC and Xbox, or straight from Explorer, WinRAR or 7-Zip, with a transfer queue, retry, size checks and a full log.
 - **Sends your own game dumps.** Pick an `.iso`, an `.xiso` or an extracted folder. Files are streamed straight out of the disc image, so nothing is unpacked on the PC. XTP looks for games folders on every drive of the connected console and lets you choose where each game goes.
 - **Save manager.** Shows the saves in `E:\UDATA` with their own names and pictures, beside a saves folder on the PC (`Documents\XTP Saves`). Drag saves either way, or drop in save folders and zips. Changes made by other programs are picked up automatically: at once on the PC, within about 15 seconds on the Xbox.

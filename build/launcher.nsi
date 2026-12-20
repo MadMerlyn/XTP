@@ -85,6 +85,9 @@ Section
 
   # XTP creates this file once its window is on screen; until then the loading screen stays.
   System::Call 'kernel32::SetEnvironmentVariable(t "XTP_READY", t "$PLUGINSDIR\ready")'
+  # Where this file is, so XTP can update it.
+  System::Call 'kernel32::SetEnvironmentVariable(t "XTP_EXE", t "$EXEPATH")'
+  System::Call 'kernel32::SetEnvironmentVariable(t "XTP_UPDATE", t "$PLUGINSDIR\update")'
   System::Call 'user32::AllowSetForegroundWindow(i -1)'
   ${StdUtils.GetAllParameters} $R0 0
   ${StdUtils.ExecShellWaitEx} $0 $1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "$R0"
@@ -118,4 +121,13 @@ Section
     Sleep 250
     IntOp $3 $3 + 1
   ${LoopUntil} $3 > 20
+
+  # XTP leaves this file when a checked update is waiting beside this one as XTP.exe.new.
+  # This file is locked until the launcher ends, so a hidden command keeps trying to put
+  # the new one in its place, then opens it. After 30 seconds it opens the old one again.
+  ${If} ${FileExists} "$PLUGINSDIR\update"
+    System::Call 'kernel32::SetEnvironmentVariable(t "XTP_FROM", t "$EXEPATH.new")'
+    System::Call 'kernel32::SetEnvironmentVariable(t "XTP_TO", t "$EXEPATH")'
+    ExecShell "open" "$SYSDIR\cmd.exe" '/d /s /c "(for /l %i in (1,1,30) do @(move /y "%XTP_FROM%" "%XTP_TO%" >nul 2>&1 && start "" "%XTP_TO%" && exit) || ping -n 2 127.0.0.1 >nul) & start "" "%XTP_TO%" --update-failed"' SW_HIDE
+  ${EndIf}
 SectionEnd

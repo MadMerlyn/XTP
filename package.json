@@ -1,13 +1,13 @@
 {
   "name": "xtp",
   "productName": "XTP",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Open-source FTP client for the original Xbox",
   "main": "src/main.js",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/unit.test.js test/saves.test.js test/music.test.js",
+    "test": "node --test test/unit.test.js test/saves.test.js test/music.test.js test/update.test.js",
     "test:ui": "electron test/ui-smoke.js",
     "dist": "electron-builder --win nsis"
   },

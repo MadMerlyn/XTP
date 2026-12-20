@@ -9,6 +9,7 @@ const path = require('path');
 const { start, makeXbe, makeSave, makeWav, makeMusic } = require('../test/mock-xbox');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'xtp-pictures-'));
 app.setPath('userData', path.join(work, 'profile'));
+app.setVersion(require('../package.json').version);
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -32,6 +33,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   wav('Copper Kites/Long Way Down/01 Harbour.wav', 14, 300); wav('Copper Kites/Long Way Down/02 Signal Fires.wav', 19, 350); wav('Copper Kites/Long Way Down/03 Last Ferry.wav', 11, 400); wav('Nell Varga/Paper Moons/01 Lantern.wav', 16, 420); wav('Nell Varga/Paper Moons/02 Tidewater.wav', 12, 220);
   fs.mkdirSync(path.join(work, 'profile'), { recursive: true }); fs.writeFileSync(path.join(work, 'profile', 'settings.json'), JSON.stringify({ savesDir: S, musicDir: M, localDir: pc }));
 
+  const realFetch = globalThis.fetch; globalThis.fetch = (url, o) => String(url).startsWith('https://api.github.com/') ? Promise.resolve(Response.json({})) : realFetch(url, o); // no update notice in the pictures
   require('../src/main'); await app.whenReady();
   while (!BrowserWindow.getAllWindows()[0]) await sleep(50);
   const w = BrowserWindow.getAllWindows()[0], js = c => w.webContents.executeJavaScript(c, true);
