@@ -1,0 +1,61 @@
+# Pushing a version tag (v1.2.3) builds XTP.exe on GitHub and publishes it as a release.
+# Started by hand from the Actions tab, it only builds and tests.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # to create the release
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the version and the notes
+        if: github.ref_type == 'tag'
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but package.json says $version" }
+          if (-not (Test-Path "docs/releases/v$version.md")) { throw "Write docs/releases/v$version.md first" }
+
+      - run: npm ci
+      - run: npm test
+        env:
+          OFFLINE: 1
+      - run: npm run dist
+        env:
+          GH_TOKEN: ''
+
+      - name: Describe the build
+        run: |
+          $hash = (Get-FileHash dist/XTP.exe -Algorithm SHA256).Hash.ToLower()
+          $size = [math]::Round((Get-Item dist/XTP.exe).Length / 1MB)
+          if ($size -lt 50) { throw "XTP.exe is only $size MB" }
+          "XTP.exe, $size MB, SHA-256 $hash" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $notes = if ($env:GITHUB_REF_TYPE -eq 'tag') { Get-Content "docs/releases/$env:GITHUB_REF_NAME.md" -Raw } else { '' }
+          $download = @(
+            '## Download', '',
+            '`XTP.exe` is portable: download it and run it, nothing to install. For 64-bit Windows. The file is not signed, so Windows may show a SmartScreen warning the first time.', '',
+            "SHA-256: ``$hash``")
+          ($notes.TrimEnd() + "`n`n" + ($download -join "`n") + "`n") | Set-Content dist/notes.md
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        run: gh release create $env:GITHUB_REF_NAME dist/XTP.exe --repo $env:GITHUB_REPOSITORY --title "XTP $env:GITHUB_REF_NAME" --notes-file dist/notes.md --verify-tag --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

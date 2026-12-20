@@ -30,6 +30,8 @@ Other commands: `npm test` (engine tests; set `OFFLINE=1` to skip the live store
 
 No console to hand? `node test/mock-xbox.js 2121` starts a stand-in, then connect to `127.0.0.1` port `2121` with user and password `xbox`.
 
+To release a version: set it with `npm version 1.2.3 --no-git-tag-version`, describe it in `docs/releases/v1.2.3.md`, commit, then push the tag `v1.2.3`. GitHub builds, tests and publishes `XTP.exe`.
+
 ## On the Xbox
 
 Use a dashboard with FTP turned on. The usual login is `xbox` / `xbox`. Original Xbox FTP is not encrypted, so use it on your home network only. Saved passwords are encrypted with your Windows account.
