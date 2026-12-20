@@ -5,8 +5,9 @@ const fsp = require('fs/promises');
 const fs = require('fs');
 
 const SECTOR = 2048, MAGIC = Buffer.from('MICROSOFT*XBOX*MEDIA');
-// Game partition offsets: plain XISO first, then full-disc images.
-const BASES = [0, 0x18300000, 0xFD90000, 0x2080000];
+// Game partition offsets: a plain XISO, then a full-disc image of an
+// original Xbox game.
+const BASES = [0, 0x18300000];
 // Limits for a damaged or hostile image. Folder tables can overlap, so a
 // size limit on each one is not a limit on all of them together.
 const MAX_TABLE = 16 << 20, MAX_TABLES_TOTAL = 64 << 20, MAX_ENTRIES = 200000;

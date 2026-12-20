@@ -68,7 +68,7 @@ test('wrong password is reported', async () => {
 
 test('disc images: files stream straight from the image', async () => {
   const dir = tmp(), big = crypto.randomBytes(700_001);
-  for (const base of [0, 0x2080000]) {
+  for (const base of [0, 0x18300000]) {
     const iso = path.join(dir, `game${base}.iso`);
     fs.writeFileSync(iso, makeXiso({ 'default.xbe': makeXbe('Test: Title'), media: { 'a.bik': big, deep: { 'z.txt': Buffer.from('hi') } }, 'empty.dat': Buffer.alloc(0) }, base));
     assert.equal((await openXiso(iso)).base, base);
@@ -80,6 +80,12 @@ test('disc images: files stream straight from the image', async () => {
     const at = p => fs.readFileSync(path.join(srv.root, 'F/Games/Test_ Title', p));
     assert.deepEqual(at('media/a.bik'), big); assert.equal(at('media/deep/z.txt').toString(), 'hi'); assert.equal(at('empty.dat').length, 0);
     conn.close(); srv.close();
+  }
+  // The game partitions of Xbox 360 discs are somewhere else, and hold games
+  // an original Xbox can't run.
+  for (const base of [0xFD90000, 0x2080000]) {
+    const x360 = path.join(dir, `x360-${base}.iso`); fs.writeFileSync(x360, makeXiso({ 'default.xbe': makeXbe('A') }, base));
+    await assert.rejects(inspectGame(x360), /not an original Xbox disc image/);
   }
   const bad = path.join(dir, 'bad.iso'); fs.writeFileSync(bad, Buffer.alloc(200_000));
   await assert.rejects(inspectGame(bad), /not an original Xbox disc image/);
