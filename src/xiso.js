@@ -5,8 +5,12 @@ const fsp = require('fs/promises');
 const fs = require('fs');
 
 const SECTOR = 2048, MAGIC = Buffer.from('MICROSOFT*XBOX*MEDIA');
-// Game partition offsets: plain XISO first, then full-disc images.
-const BASES = [0, 0x18300000, 0xFD90000, 0x2080000];
+// Game partition offsets: a plain XISO, then a full-disc image of an
+// original Xbox game.
+const BASES = [0, 0x18300000];
+// Limits for a damaged or hostile image. Folder tables can overlap, so a
+// size limit on each one is not a limit on all of them together.
+const MAX_TABLE = 16 << 20, MAX_TABLES_TOTAL = 64 << 20, MAX_ENTRIES = 200000;
 
 async function readAt(fh, pos, len) {
   const b = Buffer.alloc(len); let got = 0;
@@ -28,13 +32,13 @@ async function openXiso(file) {
       if (vd.subarray(0, 20).equals(MAGIC)) { base = b; break; }
     }
     if (base < 0) throw new Error('This is not an original Xbox disc image');
-    const files = [], dirs = [], seenDirs = new Set();
+    const files = [], dirs = [], seenDirs = new Set(); let tables = 0;
     const stack = [{ path: '', sector: vd.readUInt32LE(20), size: vd.readUInt32LE(24) }];
     while (stack.length) {
       const d = stack.pop();
       if (!d.size || seenDirs.has(d.sector)) continue;
       seenDirs.add(d.sector);
-      if (d.size > 16 << 20) throw new Error('Disc image has a damaged directory');
+      if (d.size > MAX_TABLE || (tables += d.size) > MAX_TABLES_TOTAL) throw new Error('Disc image has a damaged directory');
       const tbl = await readAt(fh, base + d.sector * SECTOR, d.size);
       if (tbl.length < d.size) throw new Error('Disc image is incomplete: a directory runs past the end');
       const todo = [0], seen = new Set();
@@ -43,18 +47,21 @@ async function openXiso(file) {
         if (seen.has(off) || off + 14 > tbl.length) continue;
         seen.add(off);
         const left = tbl.readUInt16LE(off), right = tbl.readUInt16LE(off + 2);
-        if (left === 0xFFFF) continue;
+        // An empty folder is a table filled with 0xFF; no other entry has this.
+        if (off === 0 && left === 0xFFFF && right === 0xFFFF) continue;
         const sector = tbl.readUInt32LE(off + 4), size = tbl.readUInt32LE(off + 8);
         const attr = tbl[off + 12], len = tbl[off + 13];
         const name = tbl.toString('latin1', off + 14, off + 14 + len);
-        if (left) todo.push(left * 4);
+        if (left && left !== 0xFFFF) todo.push(left * 4);
         if (right && right !== 0xFFFF) todo.push(right * 4);
         if (!len || name === '.' || name === '..' || /[\\/\0]/.test(name)) continue;
         const rel = d.path ? `${d.path}/${name}` : name;
+        if (files.length + dirs.length >= MAX_ENTRIES) throw new Error('Disc image has too many files');
         if (attr & 0x10) { dirs.push(rel); stack.push({ path: rel, sector, size }); }
         else {
           const offset = base + sector * SECTOR;
-          if (offset + size > total) throw new Error(`Disc image is incomplete: ${rel} runs past the end`);
+          // (A file with no bytes may start anywhere, even past the end.)
+          if (size && offset + size > total) throw new Error(`Disc image is incomplete: ${rel} runs past the end`);
           files.push({ rel, size, offset });
         }
       }
