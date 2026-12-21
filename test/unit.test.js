@@ -91,6 +91,7 @@ test('disc images: files stream straight from the image', async () => {
   await assert.rejects(inspectGame(bad), /not an original Xbox disc image/);
   const cut = path.join(dir, 'cut.iso'); fs.writeFileSync(cut, makeXiso({ 'default.xbe': makeXbe('A'), 'big.bin': big }).subarray(0, 300_000));
   await assert.rejects(inspectGame(cut), /incomplete|not an original/);
+  fs.rmSync(dir, { recursive: true, force: true }); // the full-disc images take up hundreds of MB
 });
 
 // Builds an image by hand, for layouts makeXiso never makes. `entries` are
@@ -124,6 +125,7 @@ test('disc images: odd and hostile images', async () => {
   // Folder tables that all lie in the same place are not read 300 times.
   const folders = Array.from({ length: 300 }, (_, i) => ['d' + i, 100 + i, 1 << 20, true]);
   await assert.rejects(open('overlap.iso', rawXiso(folders, 1000)), /damaged directory/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('queue recovers from a dropped connection and a temporary refusal', async () => {
